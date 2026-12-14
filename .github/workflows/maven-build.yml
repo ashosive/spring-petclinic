@@ -101,25 +101,5 @@ jobs:
           kubectl apply -k "$staging_dir"
           kubectl rollout status deployment/petclinic --timeout=180s
 
-      - name: Verify the running image and database access
-        run: |
-          kubectl get nodes
-          kubectl get pods -l 'app in (demo-db,petclinic)' -o wide
-          running_image="$(kubectl get pods -l app=petclinic \
-            -o jsonpath='{.items[0].spec.containers[?(@.name=="workload")].image}')"
-          image_id="$(kubectl get pods -l app=petclinic \
-            -o jsonpath='{.items[0].status.containerStatuses[?(@.name=="workload")].imageID}')"
-          printf 'Expected image: %s\nRunning pod image: %s\nRuntime image ID: %s\n' \
-            "$IMAGE" "$running_image" "$image_id"
-          test "$running_image" = "$IMAGE"
-          test -n "$image_id"
-
-          kubectl port-forward service/petclinic 18080:80 &
-          port_forward_pid=$!
-          trap 'kill "$port_forward_pid" 2>/dev/null || true' EXIT
-          # The postgres profile uses this endpoint's repository to read vet records.
-          curl --fail --silent --show-error --retry 10 --retry-connrefused \
-            --retry-delay 1 --max-time 5 --header 'Accept: application/json' \
-            http://127.0.0.1:18080/vets |
-            jq -e '.vetList | length > 0' >/dev/null
-          echo 'PetClinic returned veterinarian records from PostgreSQL.'
+      - name: Verify the running image and PostgreSQL data
+        run: bash .github/scripts/verify-staging.sh
